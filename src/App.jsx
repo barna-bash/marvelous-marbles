@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { COLORS, SIZES, STYLES, PRESETS, PIECE_ROWS, generateAny } from "./engine";
+import { COLORS, TRACK_COLORS, SIZES, STYLES, PRESETS, PIECE_ROWS, generateAny } from "./engine";
 import { MODELS, buildModelPlan } from "./models";
 import Scene3D from "./Scene3D";
 
@@ -49,6 +49,16 @@ const Stars = ({ v, label }) => (
 );
 const Chip = ({ children, tone }) => (
   <span className={"inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold " + (tone || "bg-slate-100 text-slate-700")}>{children}</span>
+);
+const MixedSwatch = ({ className = "w-3.5 h-3.5" }) => (
+  <span className={className + " rounded-sm border border-slate-300 overflow-hidden inline-grid grid-cols-2 shrink-0"}>
+    {TRACK_COLORS.map((c) => <span key={c} style={{ background: c }} />)}
+  </span>
+);
+const PartSwatch = ({ row, className }) => (
+  row.mixed ? <MixedSwatch className={className} /> : (
+    <span className={className + " rounded-sm border border-slate-300 shrink-0"} style={{ background: row.color }} />
+  )
 );
 
 /* ---------- App ---------- */
@@ -310,12 +320,10 @@ export default function App() {
                   </div>
               </div>
               <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-500">
-                <span><span className="inline-block w-2.5 h-2.5 rounded-sm bg-[#F5C400] align-middle" /> Bahnen & Kreuzung</span>
-                <span><span className="inline-block w-2.5 h-2.5 rounded-sm bg-[#E30613] align-middle" /> Kurven</span>
-                <span><span className="inline-block w-2.5 h-2.5 rounded-sm bg-[#0061A8] align-middle" /> Kehren & Kurvenrutschen</span>
-                <span><span className="inline-block w-2.5 h-2.5 rounded-sm bg-[#008D36] align-middle" /> Rutschen & Wenderutschen</span>
-                <span><span className="inline-block w-2.5 h-2.5 rounded-sm bg-[#607D8B] align-middle" /> Tunneldach</span>
-                <span><span className="inline-block w-2.5 h-2.5 rounded-sm bg-[#90A4AE] align-middle" /> Start/Ziel</span>
+                <span><MixedSwatch className="inline-grid w-2.5 h-2.5 align-middle" /> Bahnelemente gelb, rot, blau und grün gemischt</span>
+                <span><span className="inline-block w-2.5 h-2.5 rounded-sm bg-[#F7F7F4] border border-slate-300 align-middle" /> Tunneldach</span>
+                <span><span className="inline-block w-2.5 h-2.5 rounded-sm bg-[#F7F7F4] border border-slate-300 align-middle" /> Start/Ziel</span>
+                <span><span className="inline-block w-2.5 h-2.5 rounded-sm bg-[#C6D654] align-middle" /> Hellgrüne Grundplatte</span>
                 <span><span className="inline-block w-2.5 h-2.5 rounded-sm bg-white border border-slate-300 align-middle" /> Stützturm aus weißen Bausteinen (Zahl = Höhe)</span>
                 <span>Die rollende Kugel zeigt die Laufrichtung – Reihenfolge und Positionen stehen in der Schritt-für-Schritt-Anleitung.</span>
               </div>
@@ -470,7 +478,7 @@ export default function App() {
             <div className="grid md:grid-cols-2 gap-4">
               {plan.pieces.map((p, i) => {
                 const n = i + 1;
-                const color = p.k === "start" || p.k === "end" ? COLORS.start : COLORS[p.k];
+                const color = p.color || (p.k === "start" || p.k === "end" ? COLORS.start : TRACK_COLORS[0]);
                 const isStart = p.k === "start";
                 const isEnd = p.k === "end";
                 return (
@@ -523,7 +531,7 @@ export default function App() {
                   return (
                     <tr key={row.inv} className="border-b border-slate-50">
                       <td className="py-2 flex items-center gap-2">
-                        <span className="w-3.5 h-3.5 rounded-sm border border-slate-300" style={{ background: row.color }} />
+                        <PartSwatch row={row} className="w-3.5 h-3.5" />
                         {row.name}
                       </td>
                       <td className="py-2 text-slate-500">{row.size}</td>
@@ -566,7 +574,7 @@ export default function App() {
               <div className="grid sm:grid-cols-2 gap-2">
                 {PIECE_ROWS.map((row) => (
                   <div key={row.inv} className="flex items-center gap-2 rounded-xl border border-slate-100 px-3 py-2">
-                    <span className="w-4 h-4 rounded-sm shrink-0 border border-slate-300" style={{ background: row.color }} />
+                    <PartSwatch row={row} className="w-4 h-4" />
                     <div className="flex-1 min-w-0">
                       <div className="text-sm font-semibold truncate">{row.name}</div>
                       <div className="text-xs text-slate-400">{row.size}</div>

@@ -55,7 +55,7 @@ export default function Scene3D({ plan, az = 0, el = 28, zoom = 1, marble = true
 
     const marbleMesh = new THREE.Mesh(
       new THREE.SphereGeometry(MARBLE_R, 24, 18),
-      new THREE.MeshStandardMaterial({ color: "#33424E", roughness: 0.25, metalness: 0.15 })
+      new THREE.MeshStandardMaterial({ color: "#E1192F", roughness: 0.25, metalness: 0.15 })
     );
     marbleMesh.castShadow = true;
     marbleMesh.visible = false;

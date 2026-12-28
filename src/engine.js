@@ -20,11 +20,26 @@ const shuffle = (a, rng) => { for (let i = a.length - 1; i > 0; i--) { const j =
    und Kreisboegen je Teil). */
 import DATA from "./pieces.json" with { type: "json" };
 const D = DATA.pieces;
+const PALETTE = DATA.palette;
+const TRACK_COLORS = PALETTE.track;
 const COLORS = DATA.colors;
 const SIZES = DATA.sizes;
 const STYLES = DATA.styles;
 const PRESETS = DATA.presets;
 const PIECE_ROWS = DATA.partRows;
+
+function paintPieces(pieces, rng) {
+  let prev = null;
+  for (const p of pieces) {
+    if (p.k === "start" || p.k === "end") {
+      p.color = COLORS.start;
+      continue;
+    }
+    const choices = TRACK_COLORS.filter((c) => c !== prev);
+    p.color = pickR(rng, choices.length ? choices : TRACK_COLORS);
+    prev = p.color;
+  }
+}
 const TRACK = ["s2", "s4", "s8", "c2r", "c2l", "c4r", "c4l", "w6", "x2", "r2", "r4", "r8", "cr4r", "cr4l", "wr6"];
 const kindOf = (d) => (d.drop ? "slide" : d.exit && d.exit[2] ? "turn" : "straight");
 
@@ -152,6 +167,7 @@ function attempt(rng, P, style, inv, startLevel, target) {
 
 function finalize(r, inv, rng, fixedTunnels) {
   const pieces = r.pieces, used = r.used, occ = r.occ, maxFlat = r.maxFlat, startLevel = r.startLevel;
+  paintPieces(pieces, rng);
   let tun = 0;
   if (fixedTunnels) {
     for (const i of fixedTunnels) if (pieces[i] && pieces[i].def.tun) { pieces[i].tunnel = true; tun++; }
@@ -247,6 +263,6 @@ function generateAny(sizeKey, styleKey, inv, seedStr) {
 export {
   DIRS, RGT, tp, ndir, manh, kindOf, wallAhead,
   mulberry32, hashStr, pickR, shuffle,
-  D, TRACK, COLORS, SIZES, STYLES, PRESETS, PIECE_ROWS, NAME_A, NAME_B,
+  D, TRACK, COLORS, PALETTE, TRACK_COLORS, SIZES, STYLES, PRESETS, PIECE_ROWS, NAME_A, NAME_B,
   tryPlace, attempt, finalize, generate, generateAny,
 };

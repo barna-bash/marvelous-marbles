@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { COLORS, tp, DIRS, RGT } from "./engine";
+import { COLORS, PALETTE, TRACK_COLORS, tp, DIRS, RGT } from "./engine";
 
 /* ============================================================
    Detailgetreue 3D-Geometrie der Bahnelemente (Three.js).
@@ -297,7 +297,7 @@ function buildTower(t, mat) {
 /* Grundplatte mit Noppengitter (frei von bebauten Zellen) */
 function buildPlate(plan) {
   const g = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({ color: "#008D36", roughness: 0.85 });
+  const mat = new THREE.MeshStandardMaterial({ color: PALETTE.plate, roughness: 0.85 });
   const m = 0.6;
   const [x0, y0, w, h] = plan.bbox;
   const pw = w + 2 * m, ph = h + 2 * m;
@@ -348,12 +348,12 @@ export function buildTrack(plan, opts) {
   root.add(buildPlate(plan));
 
   if (o.showTowers !== false) {
-    const towerMat = new THREE.MeshStandardMaterial({ color: "#F4F4F0", roughness: 0.7 });
+    const towerMat = new THREE.MeshStandardMaterial({ color: PALETTE.brick, roughness: 0.7 });
     for (const t of plan.towers) root.add(buildTower(t, towerMat));
   }
 
   plan.pieces.forEach((p, index) => {
-    const color = p.k === "start" || p.k === "end" ? COLORS.start : COLORS[p.k];
+    const color = p.color || (p.k === "start" || p.k === "end" ? COLORS.start : TRACK_COLORS[0]);
     const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.02 });
     const g = new THREE.Group();
     g.userData = { index, mat };
@@ -380,7 +380,7 @@ export function buildTrack(plan, opts) {
         }
       }
       if (p.tunnel) {
-        const tunMat = new THREE.MeshStandardMaterial({ color: "#607D8B", roughness: 0.55 });
+        const tunMat = new THREE.MeshStandardMaterial({ color: PALETTE.tunnel, roughness: 0.55 });
         g.add(tunnelMesh(p, pts, total, tunMat));
       }
       /* Kugelpfad entlang des Kanals */

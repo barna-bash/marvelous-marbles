@@ -42,6 +42,18 @@ npm run preview  # Build lokal ansehen
 npm test         # alle fertigen Bahnen prüfen (Parser + Nachrechnen, Node 22+)
 ```
 
+## Docker
+
+```bash
+docker compose up --build
+```
+
+Die App liegt danach unter `http://localhost:8421`. Der Produktions-Build nutzt die Root-URL `/`, damit der Container ohne GitHub-Pages-Unterpfad läuft.
+
+## Farben
+
+Im offiziellen Hubelino-Baukasten sind die Bahnelemente gelb, rot, blau und grün gemischt; kein Teiltyp hat eine feste Farbe. Bausteine, Start-/Zielstücke und Tunneldächer sind weiß, die Grundplatte ist hellgrün. Der Generator färbt die Bahn deshalb wie die Schachtel, nicht nach Teiltyp.
+
 ## Projektstruktur
 
 ```

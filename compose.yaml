@@ -1,0 +1,8 @@
+services:
+  marvelous-marbles:
+    build: .
+    image: marvelous-marbles:local
+    container_name: marvelous-marbles
+    ports:
+      - "8421:80"
+    restart: unless-stopped

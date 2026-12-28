@@ -12,7 +12,7 @@ Die ersten sechs Anforderungen sind die ursprüngliche Familien-Wunschliste vom 
 
 | ID | Anforderung | Status |
 |----|-------------|--------|
-| FR-1 | **Bauplan-Darstellung**: Die App zeigt einen fertigen Bauplan mit dargestellten Bausteinen, im Stil der offiziellen Hubelino-Anleitungen auf deren Webseite (Draufsicht, Teile farbig, Laufrichtung, Ebenen). | ✅ v0.1 |
+| FR-1 | **Bauplan-Darstellung**: Die App zeigt einen fertigen Bauplan mit dargestellten Bausteinen, im Stil der offiziellen Hubelino-Anleitungen auf deren Webseite (Draufsicht, Teile farbig, Laufrichtung, Ebenen). Bahnelemente nutzen die gemischte Gelb/Rot/Blau/Grün-Palette des Baukastens, ohne feste Farbe je Teiltyp. | ✅ v0.1 |
 | FR-2 | **Zufallsgenerator**: Per Zufall (Seed) werden immer neue Bahnen, Ideen und Bauwerke erzeugt; die Anleitungen gehen nie aus. Jede Bahn ist über einen kurzen Code exakt reproduzierbar. | ✅ v0.1 |
 | FR-3 | **Größe einstellbar**: klein (Start Ebene 3, ca. 10–15 Teile), mittel (Ebene 5, ca. 15–25 Teile), groß (Ebene 7, ca. 20–35 Teile). | ✅ v0.1 |
 | FR-4 | **Set einstellbar**: Auswahl des besessenen Sets bzw. freie Bestandsangabe je Teiltyp; der Generator verbaut ausschließlich vorhandene Teile. Start-Set: Baukasten maxi (213 Teile). | ✅ v0.1 |
