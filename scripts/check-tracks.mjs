@@ -99,30 +99,30 @@ for (const model of MODELS) {
 /* ---------- 4. Parser-Tests (müssen abgelehnt werden) ---------- */
 section("4. Parser-Tests: kaputte Bahnen werden abgelehnt");
 const bad = [
-  ["fehlende Kennung", "name: Ohne Id\nset: mini45\nstart: 0 0 ost 1\nteile: start r2 end"],
-  ["unbekanntes Teil", "id: a\nname: A\nset: mini45\nstart: 0 0 ost 1\nteile: start wunderbahn r2 end"],
-  ["unbekannter Schlüssel", "id: a\nname: A\nset: mini45\nlevel: 3\nstart: 0 0 ost 1\nteile: start r2 end"],
-  ["Ziel in der Mitte", "id: a\nname: A\nset: mini45\nstart: 0 0 ost 1\nteile: start end r2 end"],
-  ["Tunnel auf einer Kurve", "id: a\nname: A\nset: mini45\nstart: 0 0 ost 1\nteile: start c2r r2 end\ntunnel: 2"],
-  ["zu wenig Rutschen für die Start-Ebene", "id: a\nname: A\nset: mini45\nstart: 0 0 ost 3\nteile: start s2 r2 end"],
-  ["Kollision mit dem Startstück", "id: a\nname: A\nset: mini45\nstart: 0 0 ost 0\nteile: start w6 w6 end"],
-  ["Bahn läuft aus dem Raster", "id: a\nname: A\nset: mini45\nstart: -500 0 west 0\nteile: start s2 end"],
-  ["Bestand reicht nicht", "id: a\nname: A\nset: mini45\nstart: 0 0 ost 1\nteile: start s2*9 r2 end"],
+  ["missing id", "name: No Id\nset: mini45\nstart: 0 0 east 1\nteile: r2"],
+  ["unknown piece", "id: a\nname: A\nset: mini45\nstart: 0 0 east 1\nteile: wunderbahn r2"],
+  ["unknown key", "id: a\nname: A\nset: mini45\nlevel: 3\nstart: 0 0 east 1\nteile: r2"],
+  ["start piece is unknown", "id: a\nname: A\nset: mini45\nstart: 0 0 east 1\nteile: start r2"],
+  ["tunnel on a curve", "id: a\nname: A\nset: mini45\nstart: 0 0 east 1\nteile: c2r r2\ntunnel: 1"],
+  ["too few slides for the start level", "id: a\nname: A\nset: mini45\nstart: 0 0 east 3\nteile: s2 r2"],
+  ["collision", "id: a\nname: A\nset: mini45\nstart: 0 0 east 0\nteile: w6 w6"],
+  ["track leaves the grid", "id: a\nname: A\nset: mini45\nstart: -500 0 west 0\nteile: s2"],
+  ["inventory is not enough", "id: a\nname: A\nset: mini45\nstart: 0 0 east 1\nteile: s2*9 r2"],
 ];
 for (const [what, text] of bad) {
   const res = parseTrack(text);
-  if (res.ok) fail(`${what}: wurde nicht abgelehnt`);
+  if (res.ok) fail(`${what}: was not rejected`);
   else pass(`${what}: ${res.errors[0].split(" – ")[0].slice(0, 90)}`);
 }
 {
-  const res = parseTrack("id: leer\nname: Leer\nset: mini45\nstart: 0 0 ost 0\nteile: start s4 c2r s2 end");
-  if (!res.ok) fail("gültige Testbahn wurde fälschlich abgelehnt: " + res.errors[0]);
-  else pass("gültige Testbahn wird angenommen");
+  const res = parseTrack("id: leer\nname: Empty\nset: mini45\nstart: 0 0 east 0\nteile: s4 c2r s2");
+  if (!res.ok) fail("valid test track was wrongly rejected: " + res.errors[0]);
+  else pass("valid test track is accepted");
 }
 {
-  const wide = parseTrack("id: wieder\nname: Wieder\nset: mega585\nstart: 0 0 ost 9\nteile: start s8*9 end");
-  if (wide.ok) fail("Bahn ohne Kurven/Rutschen wurde angenommen");
-  else pass("Bahn ohne Kurven/Rutschen wird abgelehnt");
+  const wide = parseTrack("id: wieder\nname: Repeat\nset: mega585\nstart: 0 0 east 9\nteile: s8*9");
+  if (wide.ok) fail("track with no curves/slides was accepted");
+  else pass("track with no curves/slides is rejected");
 }
 
 /* ---------- 5. Zufallsgenerator (Stichprobe) ---------- */

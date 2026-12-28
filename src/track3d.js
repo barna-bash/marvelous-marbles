@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { COLORS, PALETTE, TRACK_COLORS, tp, DIRS, RGT } from "./engine";
+import { PALETTE, TRACK_COLORS, tp, DIRS, RGT } from "./engine";
 
 /* ============================================================
    Detailgetreue 3D-Geometrie der Bahnelemente (Three.js).
@@ -241,40 +241,6 @@ function addUTurnPad(group, p, mat) {
   }
 }
 
-/* Terminal (Start/Ziel): massiver Sockel bis zur Rollhoehe, Start mit
-   Trichter, Ziel mit Becher – wie das Original-Terminal ohne Noppengitter */
-function buildTerminal(p, mat) {
-  const g = new THREE.Group();
-  const z0 = (p.k === "start" ? p.level : 0) * LH + BODY_TOP;
-  const cx = p.bx + p.bw / 2, cy = p.by + p.bh / 2;
-  const slab = new THREE.Mesh(new THREE.BoxGeometry(p.bw, p.bh, BODY_TOP), mat);
-  slab.position.set(cx, cy, z0 - BODY_TOP / 2);
-  slab.castShadow = true;
-  slab.receiveShadow = true;
-  g.add(slab);
-  if (p.k === "start") {
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.13, 10, 24), mat);
-    ring.rotation.x = Math.PI / 2;
-    ring.position.set(cx, cy, z0 + 0.42);
-    ring.castShadow = true;
-    g.add(ring);
-    const dip = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.44, 0.16, 20), mat);
-    dip.position.set(cx, cy, z0 + 0.26);
-    g.add(dip);
-  } else {
-    const wall = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.62, 0.62, 0.55, 24, 1, true), mat);
-    wall.position.set(cx, cy, z0 + 0.28 + 0.275);
-    wall.castShadow = true;
-    g.add(wall);
-    const bottom = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.1, 24), mat);
-    bottom.position.set(cx, cy, z0 + 0.33);
-    bottom.receiveShadow = true;
-    g.add(bottom);
-  }
-  return g;
-}
-
 /* Stuetzturm: Baustein-Stapel mit Noppen auf dem obersten Stein */
 function buildTower(t, mat) {
   const g = new THREE.Group();
@@ -353,57 +319,42 @@ export function buildTrack(plan, opts) {
   }
 
   plan.pieces.forEach((p, index) => {
-    const color = p.color || (p.k === "start" || p.k === "end" ? COLORS.start : TRACK_COLORS[0]);
+    const color = p.color || TRACK_COLORS[0];
     const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.02 });
     const g = new THREE.Group();
     g.userData = { index, mat };
 
-    if (p.k === "start" || p.k === "end") {
-      g.add(buildTerminal(p, mat));
-    } else {
-      const { pts, total } = samplePath(p);
-      const mesh = new THREE.Mesh(geometryFrom(pts, channelOutline()), mat);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      g.add(mesh);
-      if (p.k === "w6" || p.k === "wr6") addUTurnPad(g, p, mat);
-      if (p.def.cross) {
-        /* Kreuzung: Querkanaele andeuten (Rillen quer zur Fahrbahn) */
-        for (const qc of [[1, 0], [1, 2]]) {
-          const a = tp(qc, p.dir, [p.ox, p.oy]);
-          const z = p.level * LH + BODY_TOP;
-          const groove = new THREE.Mesh(
-            new THREE.BoxGeometry(1.55, 0.3, 0.05), mat);
-          groove.position.set(a[0], a[1], z + 0.02);
-          groove.rotation.z = Math.atan2(RGT[p.dir][1], RGT[p.dir][0]);
-          g.add(groove);
-        }
-      }
-      if (p.tunnel) {
-        const tunMat = new THREE.MeshStandardMaterial({ color: PALETTE.tunnel, roughness: 0.55 });
-        g.add(tunnelMesh(p, pts, total, tunMat));
-      }
-      /* Kugelpfad entlang des Kanals */
-      const step = Math.max(1, Math.floor(pts.length / 24));
-      for (let i = 0; i < pts.length; i += step) {
-        const q = pts[i].p.clone().addScaledVector(UP, MARBLE_R);
-        const last = marblePts[marblePts.length - 1];
-        if (!last || last.x !== q.x || last.y !== q.y || last.z !== q.z) {
-          marblePts.push(q);
-          marbleIdx.push(index);
-        }
+    const { pts, total } = samplePath(p);
+    const mesh = new THREE.Mesh(geometryFrom(pts, channelOutline()), mat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    g.add(mesh);
+    if (p.k === "w6" || p.k === "wr6") addUTurnPad(g, p, mat);
+    if (p.def.cross) {
+      /* Kreuzung: Querkanaele andeuten (Rillen quer zur Fahrbahn) */
+      for (const qc of [[1, 0], [1, 2]]) {
+        const a = tp(qc, p.dir, [p.ox, p.oy]);
+        const z = p.level * LH + BODY_TOP;
+        const groove = new THREE.Mesh(
+          new THREE.BoxGeometry(1.55, 0.3, 0.05), mat);
+        groove.position.set(a[0], a[1], z + 0.02);
+        groove.rotation.z = Math.atan2(RGT[p.dir][1], RGT[p.dir][0]);
+        g.add(groove);
       }
     }
-    /* Terminals: Kugel startet im Startstueck-Center, endet im Becher */
-    if (p.k === "start") {
-      const q = new THREE.Vector3(p.bx + p.bw / 2, p.by + p.bh / 2, p.level * LH + BODY_TOP + 0.1);
-      marblePts.push(q, q.clone().add(new THREE.Vector3(0.9, 0, 0)));
-      marbleIdx.push(index, index);
+    if (p.tunnel) {
+      const tunMat = new THREE.MeshStandardMaterial({ color: PALETTE.tunnel, roughness: 0.55 });
+      g.add(tunnelMesh(p, pts, total, tunMat));
     }
-    if (p.k === "end") {
-      const q = new THREE.Vector3(p.bx + p.bw / 2, p.by + p.bh / 2, BODY_TOP + 0.2);
-      marblePts.push(q);
-      marbleIdx.push(index);
+    /* Kugelpfad entlang des Kanals */
+    const step = Math.max(1, Math.floor(pts.length / 24));
+    for (let i = 0; i < pts.length; i += step) {
+      const q = pts[i].p.clone().addScaledVector(UP, MARBLE_R);
+      const last = marblePts[marblePts.length - 1];
+      if (!last || last.x !== q.x || last.y !== q.y || last.z !== q.z) {
+        marblePts.push(q);
+        marbleIdx.push(index);
+      }
     }
     root.add(g);
     pieceGroups.push(g);

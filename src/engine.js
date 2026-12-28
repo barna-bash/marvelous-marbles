@@ -31,10 +31,6 @@ const PIECE_ROWS = DATA.partRows;
 function paintPieces(pieces, rng) {
   let prev = null;
   for (const p of pieces) {
-    if (p.k === "start" || p.k === "end") {
-      p.color = COLORS.start;
-      continue;
-    }
     const choices = TRACK_COLORS.filter((c) => c !== prev);
     p.color = pickR(rng, choices.length ? choices : TRACK_COLORS);
     prev = p.color;
@@ -43,8 +39,8 @@ function paintPieces(pieces, rng) {
 const TRACK = ["s2", "s4", "s8", "c2r", "c2l", "c4r", "c4l", "w6", "x2", "r2", "r4", "r8", "cr4r", "cr4l", "wr6"];
 const kindOf = (d) => (d.drop ? "slide" : d.exit && d.exit[2] ? "turn" : "straight");
 
-const NAME_A = ["Turbo", "Blitz", "Raketen", "Achter", "Schlangen", "Kometen", "Donner", "Piraten", "Drachen", "Wirbel", "Galaxie", "Flink"];
-const NAME_B = ["loop", "schuss", "schlange", "sturzflug", "kurve", "sprint", "tornado", "sprung", "wirbel", "flitzer", "rutsche", "achterbahn"];
+const NAME_A = ["Turbo", "Lightning", "Rocket", "Figure", "Snake", "Comet", "Thunder", "Pirate", "Dragon", "Whirl", "Galaxy", "Zippy"];
+const NAME_B = ["loop", "shot", "run", "drop", "curve", "sprint", "twist", "jump", "spin", "dash", "slide", "coaster"];
 
 function tryPlace(def, ox, oy, dir, level, occ, W, H) {
   const f = DIRS[dir], r = RGT[dir];
@@ -83,7 +79,7 @@ function attempt(rng, P, style, inv, startLevel, target) {
   const W = P.grid, H = P.grid;
   const occ = new Map(), used = {};
   const pieces = [];
-  let ox = 0, oy = 0, dir = 0, level = startLevel, flat = 0, maxFlat = 0, lastKey = "start", lastKind = "start", dropsDone = 0;
+  let ox = 0, oy = 0, dir = 0, level = startLevel, flat = 0, maxFlat = 0, lastKey = "", lastKind = "straight", dropsDone = 0;
   const segBase = Math.max(5, Math.min(22, Math.round((target * 3.2) / startLevel)));
   const budgets = [];
   for (let i = 0; i < startLevel; i++) budgets.push(segBase - 2 + Math.floor(rng() * 5));
@@ -92,7 +88,7 @@ function attempt(rng, P, style, inv, startLevel, target) {
   const commit = (k, p) => {
     const def = D[k];
     for (const key of p.cells) { let s = occ.get(key); if (!s) occ.set(key, s = new Set()); for (const l of p.levels) s.add(l); }
-    used[def.inv || "terminal"] = (used[def.inv || "terminal"] || 0) + 1;
+    used[def.inv] = (used[def.inv] || 0) + 1;
     pieces.push({ k, ox, oy, dir, level, drop: def.drop, len: def.len, crossing: p.crossing, def });
     lastKey = k; lastKind = kindOf(def);
     maxFlat = Math.max(maxFlat, flat);
@@ -103,13 +99,14 @@ function attempt(rng, P, style, inv, startLevel, target) {
     return true;
   };
   let placed = false;
-  for (let t = 0; t < 30 && !placed; t++) {
+  const starters = TRACK.filter((k) => (inv[D[k].inv] || 0) > 0);
+  for (let t = 0; t < 40 && !placed; t++) {
+    if (!starters.length) break;
+    const k = pickR(rng, starters);
     ox = 3 + Math.floor(rng() * (W - 6)); oy = 3 + Math.floor(rng() * (H - 6)); dir = Math.floor(rng() * 4);
-    const p = tryPlace(D.start, ox, oy, dir, level, occ, W, H);
+    const p = tryPlace(D[k], ox, oy, dir, level, occ, W, H);
     if (!p) continue;
-    const ne = tp([2, 0], dir, [ox, oy]);
-    if (!tryPlace(D.s2, ne[0], ne[1], dir, level, occ, W, H)) continue;
-    commit("start", p); placed = true;
+    commit(k, p); placed = true;
   }
   if (!placed) return null;
   let guard = 0;
@@ -118,9 +115,7 @@ function attempt(rng, P, style, inv, startLevel, target) {
     const count = pieces.length;
     if (level === 0 && flat >= runout) {
       if (count < minPieces) return null;
-      const ep = (used.terminal || 0) < (inv.terminal || 0) ? tryPlace(D.end, ox, oy, dir, 0, occ, W, H) : null;
-      if (ep) { commit("end", ep); return { pieces, used, occ, maxFlat, startLevel }; }
-      if (count >= target) return null;
+      return { pieces, used, occ, maxFlat, startLevel };
     }
     if (level === 0 && flat >= runout + 8) return null;
     if (count >= target + 10) return null;
@@ -150,10 +145,7 @@ function attempt(rng, P, style, inv, startLevel, target) {
       }
     }
     if (!cands.length) {
-      if (level === 0) {
-        const ep = (used.terminal || 0) < (inv.terminal || 0) ? tryPlace(D.end, ox, oy, dir, 0, occ, W, H) : null;
-        if (ep) { commit("end", ep); return { pieces, used, occ, maxFlat, startLevel }; }
-      }
+      if (level === 0 && pieces.length >= minPieces) return { pieces, used, occ, maxFlat, startLevel };
       return null;
     }
     let sum = 0; for (const c of cands) sum += c.w;
@@ -179,7 +171,6 @@ function finalize(r, inv, rng, fixedTunnels) {
   }
   const towers = []; let last = null;
   for (const p of pieces) {
-    if (p.k === "end") continue;
     if (p.level > 0) {
       if (!last || manh([p.ox, p.oy], last) >= 3) { towers.push({ cell: [p.ox, p.oy], h: p.level }); last = [p.ox, p.oy]; }
       if (p.len >= 8) {
@@ -202,12 +193,12 @@ function finalize(r, inv, rng, fixedTunnels) {
     p.path = (d.path || []).map((s) => s.line
       ? { line: [tp(s.line[0], p.dir, [p.ox, p.oy]), tp(s.line[1], p.dir, [p.ox, p.oy])] }
       : { arc: { c: tp(s.arc.c, p.dir, [p.ox, p.oy]), r: s.arc.r, a0: s.arc.a0 + p.dir * 90, a1: s.arc.a1 + p.dir * 90 } });
-    if (p.k === "start") { p.exitPt = tp([2, 0.5], p.dir, [p.ox, p.oy]); }
-    else if (p.k === "end") { p.exitPt = null; }
-    else {
+    if (d.exit) {
       const ne = tp([d.exit[0], d.exit[1]], p.dir, [p.ox, p.oy]);
       const nd2 = ndir(p.dir, d.exit[2]);
       p.exitPt = tp([0, 0.5], nd2, ne);
+    } else {
+      p.exitPt = null;
     }
     /* Grobe Polyline (Segment-Endpunkte) fuer einfachere Nutzer */
     p.chan = [];
@@ -224,8 +215,8 @@ function finalize(r, inv, rng, fixedTunnels) {
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
   for (const p of pieces) { x0 = Math.min(x0, p.bx); y0 = Math.min(y0, p.by); x1 = Math.max(x1, p.bx + p.bw); y1 = Math.max(y1, p.by + p.bh); }
   const profile = [[0, startLevel]]; let lv = startLevel;
-  for (const p of pieces) { if (p.k === "end") break; profile.push([p.t0 + p.len, lv]); lv -= p.drop; profile.push([p.t0 + p.len, lv]); }
-  const trackUsed = pieces.filter((p) => p.k !== "start" && p.k !== "end").length;
+  for (const p of pieces) { profile.push([p.t0 + p.len, lv]); lv -= p.drop; profile.push([p.t0 + p.len, lv]); }
+  const trackUsed = pieces.length;
   const turns = pieces.filter((p) => kindOf(p.def) === "turn").length;
   const slides = pieces.filter((p) => p.drop).length;
   const crossings = pieces.reduce((a, p) => a + p.crossing, 0);
@@ -242,21 +233,21 @@ function generate(sizeKey, styleKey, inv, seedStr) {
   const trackTotal = TRACK.reduce((a, k) => a + (inv[D[k].inv] || 0), 0);
   const startLevel = Math.min(P.level, dropsAvail);
   const target = Math.min(P.target, Math.max(8, trackTotal - 2));
-  if ((inv.terminal || 0) < 2 || startLevel < 1 || trackTotal < 6) {
-    return { error: "Mit diesem Bestand kann ich keine Bahn planen: Es fehlen Start-/Zielstücke oder Rutschen. Passe unten im Tab 'Mein Bestand' an." };
+  if (startLevel < 1 || trackTotal < 6) {
+    return { error: "This inventory cannot make a track: add more track pieces and at least one slide. Check the My pieces tab." };
   }
   for (let att = 0; att < 250; att++) {
     const r = attempt(rng, P, styleKey, inv, startLevel, target + Math.floor(rng() * 7) - 3);
     if (r) return finalize(r, inv, rng);
   }
-  return { error: "kein Erfolg" };
+  return { error: "No track found" };
 }
 function generateAny(sizeKey, styleKey, inv, seedStr) {
   for (const s of [seedStr, seedStr + "-b", seedStr + "-c", seedStr + "-d", seedStr + "-e"]) {
     const r = generate(sizeKey, styleKey, inv, s);
     if (r.ok) return r;
   }
-  return { error: "Das hat leider nicht geklappt. Probiere 'Neue Bahn' oder eine kleinere Größe." };
+  return { error: "That did not work. Try New track or a smaller size." };
 }
 
 /* Oeffentliche Schnittstelle der Engine */

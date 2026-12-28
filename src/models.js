@@ -1,36 +1,34 @@
 /* ============================================================
-   Fertige Bauanleitungen
+   Ready-made building instructions
 
-   Zwei Quellen, ein Plan-Datentyp:
+   Two sources, one plan type:
 
-   - HANDENTWORFENE Bahnen als feste Teilefolge (MODELS unten),
-   - GROSSE Bahnen aus der Bahn-Notation (src/trackTexts.js), die
-     beim Start geparst werden.
+   - HANDMADE tracks as a fixed piece sequence (MODELS below),
+   - GIANT tracks from the track notation (src/trackTexts.js),
+     parsed at startup.
 
-   Der Builder verplant die Folge wie der Zufallsgenerator (Cursor
-   wird von Teil zu Teil weitergereicht) und erzeugt denselben
-   Plan-Datentyp wie generateAny(), so dass Bauplan, 3D-Ansicht,
-   Schritt-für-Schritt, Stückliste und Höhenprofil unverändert
-   weiterverwendet werden.
+   The builder places the sequence the same way the random
+   generator does and produces the same plan type as generateAny(),
+   so the plan view, 3D view, step-by-step, parts list and height
+   profile stay unchanged.
 
-   Modell-Format:
-     id        eindeutige Kennung
-     name      Anzeigename
-     desc      Kurzbeschreibung
-     set       Preset-Schlüssel aus PRESETS (Set, in das das Modell passt)
-     start     [x, y, richtung, startEbene] – richtung: 0=Ost, 1=Süd, 2=West, 3=Nord
-     sequence  Teil-Schlüssel aus D, beginnend mit "start", endend mit "end"
-     tunnels   optional: Indizes in sequence, die ein Tunneldach bekommen
+   Model format:
+     id        unique key
+     name      display name
+     desc      short description
+     set       preset key from PRESETS (the set the model fits)
+     start     [x, y, direction, startLevel] – direction: 0=East, 1=South, 2=West, 3=North
+     sequence  piece keys from D
+     tunnels   optional: indices in sequence that get a tunnel roof
 
-   Jede Folge wird vor dem Bauen von traceModel() nachgerechnet
-   (Kollisionen, Ebenen, Kanal-Anschluss, Bestand) und der fertige
-   Plan von validatePlan() geprüft. Fehler landen als Meldung auf
-   der Modellkarte statt in einem kaputten Bauplan.
+   Every sequence is traced by traceModel() before building
+   (collisions, levels, channel join, inventory) and the finished
+   plan is checked by validatePlan(). Errors show on the model
+   card instead of a broken plan.
 
-   Hinweis: Die offiziellen Hubelino-Originalanleitungen sind
-   urheberrechtlich geschützt und werden hier verlinkt, nicht kopiert
-   (siehe Tab "Fertige Anleitungen" in App.jsx). Die Modelle hier sind
-   eigene Entwürfe im Hubelino-Stil.
+   Note: official Hubelino instructions are copyrighted and are
+   linked, not copied (see the Ready-made tab in App.jsx). The
+   models here are original designs in the Hubelino style.
    ============================================================ */
 
 import { PRESETS, finalize, mulberry32, hashStr } from "./engine.js";
@@ -40,62 +38,62 @@ import { TRACK_TEXTS } from "./trackTexts.js";
 const HANDMADE = [
   {
     id: "erste-runde",
-    name: "Erste Runde",
-    desc: "Kleine Treppen-Bahn für den Anfang: zwei Rutschen, vier Kurven, ganz ohne Kreuzungen.",
+    name: "First lap",
+    desc: "A small stair track to start with: two slides, four curves, no crossings.",
     set: "mini45",
-    start: [0, 0, 0, 2],
-    sequence: ["start", "s2", "c2r", "r2", "c2l", "s2", "c2r", "r2", "c2l", "end"],
+    start: [2, 0, 0, 2],
+    sequence: ["s2", "c2r", "r2", "c2l", "s2", "c2r", "r2", "c2l"],
     tunnels: [],
   },
   {
     id: "schlangenweg",
-    name: "Schlangenweg",
-    desc: "Schlängelt sich über drei Ebenen, mit großer Kehre und weiten Kurven.",
+    name: "Snake path",
+    desc: "Winds down three levels, with a large U-turn and wide curves.",
     set: "basis123",
-    start: [0, 0, 0, 3],
-    sequence: ["start", "s4", "c4r", "r4", "c4l", "s2", "w6", "r4", "c4l", "s2", "r2", "c2r", "s2", "end"],
-    tunnels: [3, 7],
+    start: [2, 0, 0, 3],
+    sequence: ["s4", "c4r", "r4", "c4l", "s2", "w6", "r4", "c4l", "s2", "r2", "c2r", "s2"],
+    tunnels: [2, 6],
   },
   {
     id: "wilde-achterbahn",
-    name: "Wilde Achterbahn",
-    desc: "Vier Ebenen, Wenderutsche und mehrere Über-/Unterführungen – hier kreuzt sich die Bahn selbst!",
+    name: "Wild coaster",
+    desc: "Four levels, a U-turn slide and several over/under crossings – the track crosses itself!",
     set: "maxi213",
-    start: [0, 0, 0, 4],
-    sequence: ["start", "s8", "cr4r", "s4", "wr6", "r4", "c4r", "s2", "cr4l", "s2", "end"],
-    tunnels: [1],
+    start: [2, 0, 0, 4],
+    sequence: ["s8", "cr4r", "s4", "wr6", "r4", "c4r", "s2", "cr4l", "s2"],
+    tunnels: [0],
   },
   {
     id: "tunnel-strecke",
-    name: "Tunnel-Strecke",
-    desc: "Lange Geraden, drei Tunnel und ein Kreuzungs-Teil: Zum Schluss fährt die Kugel unter der Start-Geraden hindurch!",
+    name: "Tunnel run",
+    desc: "Long straights, three tunnels and a crossing: at the end the marble runs under the first straight!",
     set: "maxi213",
-    start: [0, 0, 0, 3],
-    sequence: ["start", "s8", "x2", "r4", "c4r", "s4", "r2", "c2r", "s4", "r4", "c2r", "s2", "s8", "c2l", "s2", "end"],
-    tunnels: [1, 5, 9],
+    start: [2, 0, 0, 3],
+    sequence: ["s8", "x2", "r4", "c4r", "s4", "r2", "c2r", "s4", "r4", "c2r", "s2", "s8", "c2l", "s2"],
+    tunnels: [0, 4, 8],
   },
   {
     id: "mega-wirbel",
-    name: "Mega-Wirbel",
-    desc: "Fünf Ebenen spiralförmig ineinander: Die Bahn windet sich um sich selbst nach unten.",
+    name: "Mega whirl",
+    desc: "Five levels spiraling inward: the track winds around itself on the way down.",
     set: "mega585",
-    start: [0, 0, 0, 5],
-    sequence: ["start", "s8", "c4r", "r4", "c4r", "r4", "c4r", "r4", "c4r", "r2", "c2r", "r2", "c2l", "s2", "end"],
-    tunnels: [1],
+    start: [2, 0, 0, 5],
+    sequence: ["s8", "c4r", "r4", "c4r", "r4", "c4r", "r4", "c4r", "r2", "c2r", "r2", "c2l", "s2"],
+    tunnels: [0],
   },
 ];
 
-/* Große Bahnen aus der Bahn-Notation. Scheitert das Lesen, bleibt das
-   Modell in der Liste (die Karte zeigt dann die Fehlermeldung), damit
-   ein Tippfehler in einer Bahn nicht die ganze Bibliothek kostet. */
+/* Giant tracks from the track notation. If reading fails, the
+   model stays in the list (the card then shows the error) so a
+   typo in one track does not drop the whole library. */
 function parseTextTracks() {
   return TRACK_TEXTS.map((text, i) => {
     const parsed = parseTrack(text);
     const model = { ...parsed.model, parsed };
     if (!parsed.ok) {
-      model.id = model.id || "bahn-" + (i + 1);
-      model.name = model.name || "Bahn " + (i + 1);
-      model.desc = model.desc || "Diese Bahn konnte nicht gelesen werden.";
+      model.id = model.id || "track-" + (i + 1);
+      model.name = model.name || "Track " + (i + 1);
+      model.desc = model.desc || "This track could not be read.";
       model.set = PRESETS[model.set] ? model.set : "mega585";
     }
     return model;
@@ -104,20 +102,20 @@ function parseTextTracks() {
 
 export const MODELS = [...HANDMADE, ...parseTextTracks()];
 
-/* Verplant ein Modell und liefert denselben Plan-Datentyp wie generateAny().
-   Bei Entwurfsfehlern (Notation, Kollision, falsches Set, endet nicht auf
-   Ebene 0) wird { error } zurückgegeben. */
+/* Places a model and returns the same plan type as generateAny().
+   On design errors (notation, collision, wrong set, does not end
+   on level 0) it returns { error }. */
 export function buildModelPlan(model) {
   if (model.parsed && !model.parsed.ok) {
-    return { error: "Bahn-Notation: " + model.parsed.errors.join(" ") };
+    return { error: "Track notation: " + model.parsed.errors.join(" ") };
   }
   const preset = PRESETS[model.set];
-  if (!preset) return { error: "Modell „" + model.name + "“: Das Set „" + model.set + "“ ist unbekannt." };
+  if (!preset) return { error: "Model \"" + model.name + "\": the set \"" + model.set + "\" is unknown." };
   const inv = preset.inv;
 
   const trace = traceModel(model);
   if (!trace.ok) {
-    return { error: "Modell „" + model.name + "“: " + trace.errors.join(" ") };
+    return { error: "Model \"" + model.name + "\": " + trace.errors.join(" ") };
   }
 
   const rng = mulberry32(hashStr(model.id));
@@ -127,8 +125,8 @@ export function buildModelPlan(model) {
   );
   plan.name = model.name;
 
-  /* Koordinaten so verschieben, dass die Bounding-Box bei (0,0) beginnt –
-     daraus werden die Positionsangaben (Spalte/Reihe) in der Anleitung. */
+  /* Shift coordinates so the bounding box starts at (0,0) –
+     the instruction positions (column/row) come from that. */
   const x0 = plan.bbox[0], y0 = plan.bbox[1];
   const shift = (pt) => [pt[0] - x0, pt[1] - y0];
   for (const p of plan.pieces) {
@@ -147,7 +145,7 @@ export function buildModelPlan(model) {
 
   const checks = validatePlan(plan, inv);
   if (!checks.ok) {
-    return { error: "Modell „" + model.name + "“ ist nicht baubar: " + checks.errors.join(" ") };
+    return { error: "Model \"" + model.name + "\" cannot be built: " + checks.errors.join(" ") };
   }
 
   plan.checks = { ok: checks.ok, errors: checks.errors, warnings: checks.warnings };

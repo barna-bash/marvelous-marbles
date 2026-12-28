@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Marvelous Marbles: Zufaellige Bauanleitungen fuer Hubelino-kompatible Kugelbahnen, passend zum eigenen Bestand.",
+  "description": "Marvelous Marbles: random building instructions for Hubelino-compatible marble runs that match the pieces you have.",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
