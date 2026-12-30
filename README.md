@@ -25,7 +25,8 @@ These requirements are the original family wish list (December 2026). They are t
 - 🗺️ **Plan view**: Real 3D view with Three.js – track pieces as solid bricks with a recessed channel like the original parts (smooth tops, no studs), brick support towers, tunnel roofs as bricks with studs, slopes and a rolling marble, with four perspectives (Instructions, Top view, Bird's-eye, Side view), rotate and zoom buttons (no drag/scroll) and a build-progress slider
 - 🧱 **Step-by-step instructions**: Support-tower phase, then each piece with position (column/row), facing, level and a highlighted 3D view
 - 📋 **Parts list**: needed vs. available, including estimated support bricks
-- 🔍 **Marble check**: automatic checks (always downhill, no collisions, no overly long flat stretches)
+- 🔍 **Marble check**: downhill-only routing, collision-free placement, channel continuity, and a **physics model** (gravity on slides, friction on flats, minimum speed for turns) so random tracks should roll in real life
+- 🎨 **Color inventory**: track pieces use the mixed yellow/red/blue/green box colors; counts per color are respected when generating
 - 🏆 **Verify and history**: rate built tracks; every track can be rebuilt exactly from its code
 - 📖 **Ready-made instructions**: Fixed model library (8 original designs from mini to giant) with 3D mini preview, 3D view, step-by-step and parts list – including three **giant tracks with over 200 pieces** (up to 32 floors, 180 over/under crossings, 61 cm tall) – plus a link to the official Hubelino PDFs (copyrighted, so linked rather than copied)
 - ✅ **Track checker**: Every ready-made track is recalculated before it is shown (grid, collisions, levels, channel join, inventory). The large tracks are text in a track notation and are read by a parser; `npm test` checks everything.
@@ -86,11 +87,18 @@ The engine plans on a Duplo stud grid (top view) with levels: each track piece h
 
 - **Drop planning** spreads the slides evenly along the path (a budget per level) so the marble keeps rolling
 - **Collision checks** prevent overlaps on the same level and keep at least one brick height of clearance at crossings (over/under crossings are allowed and wanted)
-- **Inventory limits**: only pieces that exist in your set are used
+- **Inventory limits**: only piece types (and colors) you still have are used
+- **Physics filter**: each candidate path is traced with a marble speed model; stalls and under-powered turns are rejected
 - **Retry**: if the path gets stuck, the attempt starts over (deterministic via seed)
-- **Finalize**: support towers, tunnels, height profile, parts list, fun score and track name
+- **Finalize**: colors from stock, support towers, tunnels, height profile, parts list, fun score and track name
 
-Details and rules: **[docs/SPEC.md](docs/SPEC.md)**
+### Physics (short)
+
+Slides add speed from a one-brick drop; flats and curves bleed speed through friction. The generator keeps only plans where the marble stays above stall speed and can enter each turn. Constants live in `src/physics.js` and are tuned for Hubelino-scale pieces (1 stud ≈ one grid cell); they are a model, not a CFD simulation.
+
+### Repository
+
+This app is meant to run **on your home server via Docker**, not on public hosting. The GitHub repository should be **private** and detached from the upstream `pomogranato/marvelous-marbles` fork — do that in GitHub settings if this clone is still linked.
 
 ## Add a new (large) track
 

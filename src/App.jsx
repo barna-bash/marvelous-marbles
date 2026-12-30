@@ -1,5 +1,11 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { TRACK_COLORS, SIZES, STYLES, PRESETS, PIECE_ROWS, generateAny } from "./engine";
+import {
+  TRACK_COLORS, SIZES, STYLES, PRESETS, PIECE_ROWS, generateAny, setCustomCatalog, buildColorInventory,
+} from "./engine";
+import {
+  COLOR_KEYS, COLOR_HEX, isMixedInv, emptyColorMap, splitCountAcrossColors, totalColorStock,
+} from "./inventory";
+import { physicsCheckSummary } from "./physics";
 import { MODELS, buildModelPlan } from "./models";
 import Scene3D from "./Scene3D";
 
@@ -81,6 +87,12 @@ export default function App() {
   const initialPresetId = !saved ? "maxi213" : PRESETS[saved.presetId] ? saved.presetId : "custom";
   const [presetId, setPresetId] = useState(initialPresetId);
   const [inv, setInv] = useState(saved?.inv || (PRESETS[initialPresetId] || PRESETS.maxi213).inv);
+  const [invColors, setInvColors] = useState(() => {
+    if (saved?.invColors) return saved.invColors;
+    const baseInv = saved?.inv || PRESETS.maxi213.inv;
+    return buildColorInventory(baseInv);
+  });
+  const [customPieces, setCustomPieces] = useState(saved?.customPieces || []);
   const [seed, setSeed] = useState(saved?.seed || newSeed());
   const [tab, setTab] = useState("plan");
   const [marbleOn, setMarbleOn] = useState(saved?.marbleOn !== false);
@@ -104,8 +116,14 @@ export default function App() {
     setEl(Math.max(5, Math.min(88, elNow + dEl)));
   };
   useEffect(() => {
-    saveState({ size, style, presetId, inv, seed, marbleOn, persp, zoom, history, modelId });
-  }, [size, style, presetId, inv, seed, marbleOn, persp, zoom, history, modelId]);
+    saveState({
+      size, style, presetId, inv, invColors, customPieces, seed, marbleOn, persp, zoom, history, modelId,
+    });
+  }, [size, style, presetId, inv, invColors, customPieces, seed, marbleOn, persp, zoom, history, modelId]);
+
+  useEffect(() => {
+    setCustomCatalog(customPieces);
+  }, [customPieces]);
   useEffect(() => {
     if (!flash) return;
     const t = setTimeout(() => setFlash(""), 3000);
@@ -113,9 +131,9 @@ export default function App() {
   }, [flash]);
 
   const genPlan = useMemo(() => {
-    try { return generateAny(size, style, inv, seed); }
+    try { return generateAny(size, style, inv, seed, invColors); }
     catch (e) { return { error: "Unexpected error: " + e.message }; }
-  }, [size, style, inv, seed]);
+  }, [size, style, inv, invColors, seed]);
   const modelPlans = useMemo(() => MODELS.map((m) => {
     try { return { model: m, plan: buildModelPlan(m) }; }
     catch (e) { return { model: m, plan: { error: "Unexpected error: " + e.message } }; }
@@ -127,7 +145,43 @@ export default function App() {
   const invView = activeModel && PRESETS[activeModel.set] ? PRESETS[activeModel.set].inv : inv;
   useEffect(() => { setUpto3d(null); }, [plan]);
 
-  const applyPreset = (id) => { setPresetId(id); setInv({ ...PRESETS[id].inv }); };
+  const syncColorsToInv = (nextInv, prevColors) => {
+    const stock = {};
+    for (const row of PIECE_ROWS) {
+      if (!isMixedInv(row.inv)) continue;
+      const n = nextInv[row.inv] || 0;
+      const prev = prevColors?.[row.inv];
+      if (prev && totalColorStock(prev) === n) stock[row.inv] = { ...prev };
+      else stock[row.inv] = splitCountAcrossColors(n);
+    }
+    return stock;
+  };
+  const applyPreset = (id) => {
+    const next = { ...PRESETS[id].inv };
+    setPresetId(id);
+    setInv(next);
+    setInvColors(syncColorsToInv(next, null));
+  };
+  const setTypeCount = (invKey, n) => {
+    const nextInv = { ...inv, [invKey]: Math.max(0, n) };
+    setPresetId("custom");
+    setInv(nextInv);
+    setInvColors(syncColorsToInv(nextInv, invColors));
+  };
+  const setColorCount = (invKey, colorKey, n) => {
+    setPresetId("custom");
+    setInvColors({
+      ...invColors,
+      [invKey]: { ...emptyColorMap(), ...invColors[invKey], [colorKey]: Math.max(0, n) },
+    });
+  };
+  const addCustomPiece = () => {
+    const cloneFrom = "s4";
+    const id = "custom_" + Math.random().toString(36).slice(2, 6);
+    const next = [...customPieces, { k: id, cloneFrom, name: "Extra medium track", inv: id }];
+    setCustomPieces(next);
+    setTypeCount(id, 1);
+  };
   const verdict = (v) => {
     if (!plan.ok || activeModel) return;
     setHistory([{ name: plan.name, seed, size, style, verdict: v, ts: Date.now() }, ...history].slice(0, 30));
@@ -338,6 +392,11 @@ export default function App() {
               <h3 className="font-bold mb-3">🔍 Marble check</h3>
               <ul className="space-y-2 text-sm">
                 <li className="flex gap-2"><span>✅</span><span>The track always goes downhill, from level {plan.startLevel} to level 0. The marble never has to roll uphill.</span></li>
+                {(plan.physics ? physicsCheckSummary(plan.physics) : []).map((line, i) => (
+                  <li key={"ph-" + i} className="flex gap-2">
+                    <span>{line.tone === "warn" ? "⚠️" : "✅"}</span><span>{line.text}</span>
+                  </li>
+                ))}
                 <li className="flex gap-2"><span>✅</span><span>All {plan.stats.trackUsed} track pieces {activeModel ? "fit completely in your set (" + (PRESETS[activeModel.set]?.label || "") + ")" : "come from your inventory, nothing is missing"}.</span></li>
                 <li className="flex gap-2"><span>✅</span><span>No collisions: every piece sits cleanly beside the others, or at least one brick height apart when they stack.</span></li>
                 {plan.stats.crossings > 0 ? (
@@ -579,16 +638,60 @@ export default function App() {
                       <div className="text-xs text-slate-400">{row.size}</div>
                     </div>
                     <button
-                      onClick={() => { setPresetId("custom"); setInv({ ...inv, [row.inv]: Math.max(0, (inv[row.inv] || 0) - 1) }); }}
+                      onClick={() => setTypeCount(row.inv, (inv[row.inv] || 0) - 1)}
                       className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold">−</button>
                     <input type="number" value={inv[row.inv] || 0} min={0}
-                      onChange={(e) => { setPresetId("custom"); setInv({ ...inv, [row.inv]: Math.max(0, parseInt(e.target.value || "0", 10)) }); }}
+                      onChange={(e) => setTypeCount(row.inv, parseInt(e.target.value || "0", 10))}
                       className="w-14 text-center rounded-lg border border-slate-200 text-sm font-bold py-1" />
                     <button
-                      onClick={() => { setPresetId("custom"); setInv({ ...inv, [row.inv]: (inv[row.inv] || 0) + 1 }); }}
+                      onClick={() => setTypeCount(row.inv, (inv[row.inv] || 0) + 1)}
                       className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold">+</button>
                   </div>
                 ))}
+                {customPieces.map((c) => (
+                  <div key={c.k} className="flex items-center gap-2 rounded-xl border border-amber-100 bg-amber-50/40 px-3 py-2 sm:col-span-2">
+                    <MixedSwatch className="w-4 h-4" />
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm font-semibold truncate">{c.name} (custom)</div>
+                      <div className="text-xs text-slate-400">Cloned from catalog piece “{c.cloneFrom}”</div>
+                    </div>
+                    <button onClick={() => setTypeCount(c.inv, (inv[c.inv] || 0) - 1)} className="w-7 h-7 rounded-lg bg-white font-bold">−</button>
+                    <input type="number" value={inv[c.inv] || 0} min={0}
+                      onChange={(e) => setTypeCount(c.inv, parseInt(e.target.value || "0", 10))}
+                      className="w-14 text-center rounded-lg border border-slate-200 text-sm font-bold py-1" />
+                    <button onClick={() => setTypeCount(c.inv, (inv[c.inv] || 0) + 1)} className="w-7 h-7 rounded-lg bg-white font-bold">+</button>
+                  </div>
+                ))}
+              </div>
+              {PIECE_ROWS.some((r) => r.mixed && (inv[r.inv] || 0) > 0) ? (
+                <div className="mt-4 border-t border-slate-100 pt-4">
+                  <h4 className="text-sm font-bold mb-2">Colors per piece type</h4>
+                  <p className="text-xs text-slate-500 mb-3">The generator only uses a color while you still have that brick. Count yellow, red, blue and green separately when you know your mix.</p>
+                  <div className="space-y-3">
+                    {PIECE_ROWS.filter((r) => r.mixed && (inv[r.inv] || 0) > 0).map((row) => (
+                      <div key={row.inv} className="rounded-xl border border-slate-100 p-3">
+                        <div className="text-sm font-semibold mb-2">{row.name} <span className="text-slate-400 font-normal">({inv[row.inv]} total)</span></div>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                          {COLOR_KEYS.map((ck) => (
+                            <label key={ck} className="flex items-center gap-2 text-xs">
+                              <span className="w-3 h-3 rounded-sm border border-slate-300 shrink-0" style={{ background: COLOR_HEX[ck] }} />
+                              <span className="capitalize w-12">{ck}</span>
+                              <input type="number" min={0} className="w-12 text-center border rounded py-0.5"
+                                value={invColors[row.inv]?.[ck] || 0}
+                                onChange={(e) => setColorCount(row.inv, ck, parseInt(e.target.value || "0", 10))} />
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button type="button" onClick={addCustomPiece}
+                  className="rounded-full bg-amber-100 hover:bg-amber-200 text-amber-900 text-sm font-semibold px-4 py-2">
+                  + Add custom block (clone from medium track)
+                </button>
               </div>
               <p className="text-xs text-slate-500 mt-3">
                 Note: the set presets follow the marble-run sets on hubelino.de, using the manufacturer’s piece counts. Short, medium and long track match the 4-, 8- and 16-stud tracks. Expansions with special parts (funnel, catapult, swing, seesaw, switch, marble pump) are not used by the generator. If your set looks different (for example the newer pi system with other track pieces), just change the numbers. For bricks: every building brick counts, including Duplo from other brands.
