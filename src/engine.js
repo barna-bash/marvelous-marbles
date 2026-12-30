@@ -1,6 +1,5 @@
 /* ============================================================
-   Hubelino Bahn-Generator
-   Zufällige Kugelbahn-Baupläne für euren eigenen Hubelino-Bestand.
+   Marble-run planner: random builds that fit your inventory.
    ============================================================ */
 
 /* ---------- Geometrie & Engine ---------- */
@@ -19,7 +18,13 @@ const shuffle = (a, rng) => { for (let i = a.length - 1; i > 0; i--) { const j =
    Datenmodell in pieces.json (inkl. exakter Kanal-Geometrie: Linien
    und Kreisboegen je Teil). */
 import DATA from "./pieces.json" with { type: "json" };
-const D = DATA.pieces;
+import { traceMarblePhysics } from "./physics.js";
+import {
+  buildColorInventory, cloneColorStock, pickAvailableColor, consumeColor,
+  mergeCustomPieces, COLOR_HEX, COLOR_KEYS,
+} from "./inventory.js";
+
+let D = DATA.pieces;
 const PALETTE = DATA.palette;
 const TRACK_COLORS = PALETTE.track;
 const COLORS = DATA.colors;
@@ -28,15 +33,33 @@ const STYLES = DATA.styles;
 const PRESETS = DATA.presets;
 const PIECE_ROWS = DATA.partRows;
 
-function paintPieces(pieces, rng) {
-  let prev = null;
+function paintPiecesFromStock(pieces, colorStock, rng) {
+  let prevHex = null;
   for (const p of pieces) {
-    const choices = TRACK_COLORS.filter((c) => c !== prev);
+    const invKey = p.def.inv;
+  if (colorStock[invKey]) {
+      const ck = pickAvailableColor(colorStock[invKey], rng, prevHex);
+      if (ck && consumeColor(colorStock, invKey, ck)) {
+        p.color = COLOR_HEX[ck];
+        p.colorKey = ck;
+        prevHex = p.color;
+        continue;
+      }
+    }
+    const choices = TRACK_COLORS.filter((c) => c !== prevHex);
     p.color = pickR(rng, choices.length ? choices : TRACK_COLORS);
-    prev = p.color;
+    prevHex = p.color;
   }
 }
-const TRACK = ["s2", "s4", "s8", "c2r", "c2l", "c4r", "c4l", "w6", "x2", "r2", "r4", "r8", "cr4r", "cr4l", "wr6"];
+
+const BASE_TRACK = ["s2", "s4", "s8", "c2r", "c2l", "c4r", "c4l", "w6", "x2", "r2", "r4", "r8", "cr4r", "cr4l", "wr6"];
+let TRACK = [...BASE_TRACK];
+
+export function setCustomCatalog(customs) {
+  D = mergeCustomPieces(DATA.pieces, customs);
+  const extra = (customs || []).map((c) => c.k).filter((k) => k && D[k]);
+  TRACK = [...BASE_TRACK, ...extra.filter((k) => !BASE_TRACK.includes(k))];
+}
 const kindOf = (d) => (d.drop ? "slide" : d.exit && d.exit[2] ? "turn" : "straight");
 
 const NAME_A = ["Turbo", "Lightning", "Rocket", "Figure", "Snake", "Comet", "Thunder", "Pirate", "Dragon", "Whirl", "Galaxy", "Zippy"];
@@ -75,10 +98,16 @@ function tryPlace(def, ox, oy, dir, level, occ, W, H) {
 
 const wallAhead = (dir, ox, oy, W, H) => (dir === 0 ? W - ox : dir === 1 ? H - oy : dir === 2 ? ox : oy);
 
-function attempt(rng, P, style, inv, startLevel, target) {
+function physicsOk(pieces) {
+  if (pieces.length < 2) return true;
+  return traceMarblePhysics(pieces).ok;
+}
+
+function attempt(rng, P, style, inv, startLevel, target, colorStock) {
   const W = P.grid, H = P.grid;
   const occ = new Map(), used = {};
   const pieces = [];
+  const colors = cloneColorStock(colorStock);
   let ox = 0, oy = 0, dir = 0, level = startLevel, flat = 0, maxFlat = 0, lastKey = "", lastKind = "straight", dropsDone = 0;
   const segBase = Math.max(5, Math.min(22, Math.round((target * 3.2) / startLevel)));
   const budgets = [];
@@ -87,16 +116,24 @@ function attempt(rng, P, style, inv, startLevel, target) {
   const minPieces = Math.max(8, Math.floor(target * 0.35));
   const commit = (k, p) => {
     const def = D[k];
+    let ck = null;
+    if (colors[def.inv]) {
+      ck = pickAvailableColor(colors[def.inv], rng, pieces.length ? pieces[pieces.length - 1].color : null);
+      if (!ck) return false;
+      if (!consumeColor(colors, def.inv, ck)) return false;
+    }
     for (const key of p.cells) { let s = occ.get(key); if (!s) occ.set(key, s = new Set()); for (const l of p.levels) s.add(l); }
     used[def.inv] = (used[def.inv] || 0) + 1;
-    pieces.push({ k, ox, oy, dir, level, drop: def.drop, len: def.len, crossing: p.crossing, def });
+    const piece = { k, ox, oy, dir, level, drop: def.drop, len: def.len, crossing: p.crossing, def };
+    if (colors[def.inv]) piece.colorKey = ck;
+    pieces.push(piece);
     lastKey = k; lastKind = kindOf(def);
     maxFlat = Math.max(maxFlat, flat);
     flat = def.drop ? 0 : flat + def.len;
     if (def.drop) dropsDone++;
     level -= def.drop;
     if (def.exit) { const ne = tp([def.exit[0], def.exit[1]], dir, [ox, oy]); ox = ne[0]; oy = ne[1]; dir = ndir(dir, def.exit[2]); }
-    return true;
+    return physicsOk(pieces);
   };
   let placed = false;
   const starters = TRACK.filter((k) => (inv[D[k].inv] || 0) > 0);
@@ -106,7 +143,8 @@ function attempt(rng, P, style, inv, startLevel, target) {
     ox = 3 + Math.floor(rng() * (W - 6)); oy = 3 + Math.floor(rng() * (H - 6)); dir = Math.floor(rng() * 4);
     const p = tryPlace(D[k], ox, oy, dir, level, occ, W, H);
     if (!p) continue;
-    commit(k, p); placed = true;
+    if (!commit(k, p)) continue;
+    placed = true;
   }
   if (!placed) return null;
   let guard = 0;
@@ -115,6 +153,7 @@ function attempt(rng, P, style, inv, startLevel, target) {
     const count = pieces.length;
     if (level === 0 && flat >= runout) {
       if (count < minPieces) return null;
+      if (!physicsOk(pieces)) return null;
       return { pieces, used, occ, maxFlat, startLevel };
     }
     if (level === 0 && flat >= runout + 8) return null;
@@ -126,6 +165,7 @@ function attempt(rng, P, style, inv, startLevel, target) {
       const def = D[k];
       if (level === 0 && def.drop) continue;
       if ((used[def.inv] || 0) >= (inv[def.inv] || 0)) continue;
+      if (colors[def.inv] && !COLOR_KEYS.some((ck) => (colors[def.inv][ck] || 0) > 0)) continue;
       const p = tryPlace(def, ox, oy, dir, level, occ, W, H);
       if (p) {
         let w = def.w;
@@ -153,13 +193,17 @@ function attempt(rng, P, style, inv, startLevel, target) {
     for (const c of cands) { x -= c.w; if (x <= 0) { pickK = c.k; break; } }
     const pp = tryPlace(D[pickK], ox, oy, dir, level, occ, W, H);
     if (!pp) return null;
-    commit(pickK, pp);
+    if (!commit(pickK, pp)) return null;
   }
 }
 
-function finalize(r, inv, rng, fixedTunnels) {
+function finalize(r, inv, rng, fixedTunnels, colorStock) {
   const pieces = r.pieces, used = r.used, occ = r.occ, maxFlat = r.maxFlat, startLevel = r.startLevel;
-  paintPieces(pieces, rng);
+  const needsPaint = pieces.some((p) => !p.color);
+  if (needsPaint) paintPiecesFromStock(pieces, cloneColorStock(colorStock), rng);
+  for (const p of pieces) {
+    if (p.colorKey && !p.color) p.color = COLOR_HEX[p.colorKey];
+  }
   let tun = 0;
   if (fixedTunnels) {
     for (const i of fixedTunnels) if (pieces[i] && pieces[i].def.tun) { pieces[i].tunnel = true; tun++; }
@@ -223,11 +267,19 @@ function finalize(r, inv, rng, fixedTunnels) {
   const fun = Math.max(1, Math.min(5, Math.round((2 + crossings * 0.6 + tun * 0.3 + turns * 0.05 + slides * 0.12 + (startLevel - 2) * 0.25) * 2) / 2));
   const diff = Math.max(1, Math.min(5, Math.round(1 + trackUsed / 14 + crossings * 0.4)));
   const name = pickR(rng, NAME_A) + "-" + pickR(rng, NAME_B);
-  return { ok: true, pieces, towers, bricks, tun, profile, travel, bbox: [x0, y0, x1 - x0, y1 - y0], startLevel, maxFlat, used, stats: { trackUsed, turns, slides, crossings, fun, diff }, name };
+  const physics = traceMarblePhysics(pieces);
+  const maxFlatPhys = Math.max(maxFlat, physics.maxFlat);
+  return {
+    ok: true, pieces, towers, bricks, tun, profile, travel,
+    bbox: [x0, y0, x1 - x0, y1 - y0], startLevel, maxFlat: maxFlatPhys, used,
+    stats: { trackUsed, turns, slides, crossings, fun, diff },
+    name, physics,
+  };
 }
 
-function generate(sizeKey, styleKey, inv, seedStr) {
+function generate(sizeKey, styleKey, inv, seedStr, invColors = null) {
   const rng = mulberry32(hashStr(seedStr));
+  const colorStock = buildColorInventory(inv, invColors);
   const P = SIZES[sizeKey];
   const dropsAvail = ["r2", "r4", "r8", "cr4", "wr6"].reduce((a, k) => a + (inv[k] || 0), 0);
   const trackTotal = TRACK.reduce((a, k) => a + (inv[D[k].inv] || 0), 0);
@@ -237,23 +289,26 @@ function generate(sizeKey, styleKey, inv, seedStr) {
     return { error: "This inventory cannot make a track: add more track pieces and at least one slide. Check the My pieces tab." };
   }
   for (let att = 0; att < 250; att++) {
-    const r = attempt(rng, P, styleKey, inv, startLevel, target + Math.floor(rng() * 7) - 3);
-    if (r) return finalize(r, inv, rng);
+    const r = attempt(rng, P, styleKey, inv, startLevel, target + Math.floor(rng() * 7) - 3, colorStock);
+    if (r) {
+      const plan = finalize(r, inv, rng, null, colorStock);
+      if (plan.physics?.ok) return plan;
+    }
   }
   return { error: "No track found" };
 }
-function generateAny(sizeKey, styleKey, inv, seedStr) {
+function generateAny(sizeKey, styleKey, inv, seedStr, invColors = null) {
   for (const s of [seedStr, seedStr + "-b", seedStr + "-c", seedStr + "-d", seedStr + "-e"]) {
-    const r = generate(sizeKey, styleKey, inv, s);
+    const r = generate(sizeKey, styleKey, inv, s, invColors);
     if (r.ok) return r;
   }
-  return { error: "That did not work. Try New track or a smaller size." };
+  return { error: "That did not work. Try New track or a smaller size, or add more slides." };
 }
 
-/* Oeffentliche Schnittstelle der Engine */
 export {
   DIRS, RGT, tp, ndir, manh, kindOf, wallAhead,
   mulberry32, hashStr, pickR, shuffle,
   D, TRACK, COLORS, PALETTE, TRACK_COLORS, SIZES, STYLES, PRESETS, PIECE_ROWS, NAME_A, NAME_B,
   tryPlace, attempt, finalize, generate, generateAny,
+  buildColorInventory,
 };

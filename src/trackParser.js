@@ -25,6 +25,7 @@
    ============================================================ */
 
 import { D, PRESETS, PIECE_ROWS, tryPlace, tp, ndir } from "./engine.js";
+import { traceMarblePhysics } from "./physics.js";
 
 /* Rasterrahmen beim Nachrechnen: groß genug für ausladende Entwürfe,
    OFF hält auch negative Design-Koordinaten im gültigen Bereich. */
@@ -211,8 +212,19 @@ export function traceModel(model) {
     if (need > have) errors.push(`Inventory: ${need}× ${invName(key)} needed, set "${model.set}" only has ${have}.`);
   }
   const maxFlatRun = Math.max(maxFlat, flat);
-  if (maxFlatRun > 40) warnings.push(`${Math.round(maxFlatRun)} studs with no drop in a row (about ${Math.round(maxFlatRun * 1.6)} cm): the marble gets very slow, add another slide.`);
-  else if (maxFlatRun > 24) warnings.push(`${Math.round(maxFlatRun)} studs with no drop in a row: the marble slows down there.`);
+  const physics = pieces.length ? traceMarblePhysics(pieces) : null;
+  if (physics && !physics.ok) {
+    for (const issue of physics.issues) {
+      if (issue.type === "stall") {
+        warnings.push(`Physics: marble would stop after “${issue.piece}”.`);
+      } else if (issue.type === "slow_entry") {
+        warnings.push(`Physics: too slow for “${issue.piece}” (${issue.speed.toFixed(2)} studs/s).`);
+      }
+    }
+  }
+  const flatWarn = physics ? Math.max(maxFlatRun, physics.maxFlat) : maxFlatRun;
+  if (flatWarn > 40) warnings.push(`${Math.round(flatWarn)} studs with no drop in a row (about ${Math.round(flatWarn * 1.6)} cm): the marble gets very slow, add another slide.`);
+  else if (flatWarn > 24) warnings.push(`${Math.round(flatWarn)} studs with no drop in a row: the marble slows down there.`);
 
   const tunnels = Array.isArray(model.tunnels) ? model.tunnels : [];
   const seen = new Set();
@@ -294,8 +306,16 @@ export function validatePlan(plan, inv) {
     }
     if ((plan.tun || 0) > (budget.tunnel || 0)) errors.push(`Inventory: ${plan.tun} tunnel roofs, only ${budget.tunnel || 0} in the set.`);
   }
-  if (plan.maxFlat > 40) warnings.push(`Long flat stretch (${Math.round(plan.maxFlat)} studs) – the marble gets very slow there.`);
-  else if (plan.maxFlat > 24) warnings.push(`Flat stretch of ${Math.round(plan.maxFlat)} studs – the marble slows down there.`);
+  const physics = traceMarblePhysics(pieces);
+  if (!physics.ok) {
+    for (const issue of physics.issues) {
+      if (issue.type === "stall") warnings.push(`Physics: marble would stop after “${issue.piece}”.`);
+      else if (issue.type === "slow_entry") warnings.push(`Physics: too slow entering “${issue.piece}”.`);
+    }
+  }
+  const maxFlat = Math.max(plan.maxFlat || 0, physics.maxFlat);
+  if (maxFlat > 40) warnings.push(`Long flat stretch (${Math.round(maxFlat)} studs) – the marble gets very slow there.`);
+  else if (maxFlat > 24) warnings.push(`Flat stretch of ${Math.round(maxFlat)} studs – the marble slows down there.`);
   return done({});
 }
 
